@@ -1,0 +1,436 @@
+import java.util.*;
+
+public class UPTMMarketingOptimization {
+
+    static int[][] costMatrix = {
+        {0, 15, 25, 35},
+        {15,  0, 30, 28},
+        {25, 30,  0, 20},
+        {35, 28, 20,  0}
+    };
+
+    static String[] locations = {"UPTM", "City B", "City C", "City D"};
+
+        public static String greedyMCOP(int[][] dist) {
+        int n = dist.length;
+        boolean[] visited = new boolean[n];
+        int[] route = new int[n + 1];
+        int totalCost = 0;
+
+        int current = 0;
+        visited[current] = true;
+        route[0] = current;
+
+        for (int step = 1; step < n; step++) {
+            int nearest = -1;
+            int minCost = Integer.MAX_VALUE;
+
+            for (int j = 0; j < n; j++) {
+                if (!visited[j] && dist[current][j] < minCost) {
+                    minCost = dist[current][j];
+                    nearest = j;
+                }
+            }
+
+            if (nearest == -1) {
+                return "Greedy Error: No unvisited city found at step " + step;
+            }
+
+            visited[nearest] = true;
+            route[step] = nearest;
+            totalCost += minCost;
+            current = nearest;
+        }
+
+        totalCost += dist[current][0];
+        route[n] = 0;
+
+        StringBuilder sb = new StringBuilder("Greedy Route: ");
+        for (int i = 0; i <= n; i++) {
+            sb.append(locations[route[i]]);
+            if (i < n) sb.append(" -> ");
+        }
+        sb.append(" | Total Cost: ").append(totalCost);
+        return sb.toString();
+    }
+
+        public static String dynamicProgrammingMCOP(int[][] dist) {
+        int n = dist.length;
+        int VISITED_ALL = (1 << n) - 1;
+
+        int[][] memo = new int[1 << n][n];
+        String[][] paths = new String[1 << n][n];
+
+        for (int[] row : memo) Arrays.fill(row, -1);
+
+        int cost = dynamicProgrammingMCOPHelper(0, 1, dist, memo, VISITED_ALL, paths);
+
+        return "Dynamic Programming Route: " + paths[1][0] + " | Total Cost: " + cost;
+    }
+
+        private static int dynamicProgrammingMCOPHelper(
+            int pos, int mask, int[][] dist,
+            int[][] memo, int VISITED_ALL, String[][] paths) {
+
+        if (pos < 0 || pos >= dist.length) return Integer.MAX_VALUE / 2;
+
+        if (mask == VISITED_ALL) {
+            paths[mask][pos] = locations[pos] + " -> " + locations[0];
+            return dist[pos][0];
+        }
+
+        if (memo[mask][pos] != -1) return memo[mask][pos];
+
+        int minCost = Integer.MAX_VALUE / 2;
+        String bestPath = "";
+
+        for (int next = 0; next < dist.length; next++) {
+            if ((mask & (1 << next)) == 0) {   // city 'next' not yet visited
+                int newMask = mask | (1 << next);
+                int subCost = dynamicProgrammingMCOPHelper(next, newMask, dist, memo, VISITED_ALL, paths);
+
+                if (subCost < Integer.MAX_VALUE / 2 && dist[pos][next] + subCost < minCost) {
+                    minCost = dist[pos][next] + subCost;
+                    bestPath = locations[pos] + " -> " + paths[newMask][next];
+                }
+            }
+        }
+
+        memo[mask][pos] = minCost;
+        paths[mask][pos] = bestPath;
+        return minCost;
+    }
+
+        public static String backtrackingMCOP(int[][] dist) {
+        int n = dist.length;
+        boolean[] visited = new boolean[n];
+        visited[0] = true;   // Start at UPTM
+
+        int[] bestCost = {Integer.MAX_VALUE};
+        String[] bestPath = {""};
+
+        StringBuilder path = new StringBuilder(locations[0]);
+
+        mcopBacktracking(0, dist, visited, n, 1, 0, path, bestCost, bestPath);
+
+        return "Backtracking Route: " + bestPath[0] + " | Total Cost: " + bestCost[0];
+    }
+
+        private static void mcopBacktracking(
+            int pos, int[][] dist, boolean[] visited,
+            int n, int count, int cost,
+            StringBuilder path, int[] bestCost, String[] bestPath) {
+
+        if (count == n) {
+            int totalCost = cost + dist[pos][0];
+            if (totalCost < bestCost[0]) {
+                bestCost[0] = totalCost;
+                bestPath[0] = path.toString() + " -> " + locations[0];
+            }
+            return;
+        }
+
+        if (cost >= bestCost[0]) return;
+
+        for (int next = 0; next < n; next++) {
+            if (!visited[next]) {
+                visited[next] = true;
+                int prevLen = path.length();
+                path.append(" -> ").append(locations[next]);
+
+                mcopBacktracking(next, dist, visited, n, count + 1,
+                        cost + dist[pos][next], path, bestCost, bestPath);
+
+                visited[next] = false;
+                path.setLength(prevLen);
+            }
+        }
+    }
+
+    public static String divideAndConquerMCOP(int[][] dist) {
+        int n = dist.length;
+        boolean[] visited = new boolean[n];
+        visited[0] = true;     
+
+        StringBuilder path = new StringBuilder(locations[0]);
+        int cost = divideAndConquerHelper(0, visited, 0, dist, n, path);
+
+        return "Divide & Conquer Route: " + path.toString() + " -> " + locations[0]
+                + " | Total Cost: " + cost;
+    }
+
+    
+    private static int divideAndConquerHelper(
+            int pos, boolean[] visited,
+            int currentCost, int[][] dist, int n, StringBuilder path) {
+
+        if (allVisited(visited)) {
+            return dist[pos][0];  // cost back to start
+        }
+
+        List<Integer> unvisited = new ArrayList<>();
+        for (int i = 0; i < n; i++) {
+            if (!visited[i]) unvisited.add(i);
+        }
+
+        int mid = unvisited.size() / 2;
+        List<Integer> left  = unvisited.subList(0, Math.max(1, mid));
+        List<Integer> right = unvisited.subList(Math.max(1, mid), unvisited.size());
+
+        int bestCost = Integer.MAX_VALUE;
+        int bestNext = -1;
+
+        for (List<Integer> half : Arrays.asList(left, right)) {
+            for (int city : half) {
+                if (dist[pos][city] < bestCost) {
+                    bestCost = dist[pos][city];
+                    bestNext = city;
+                }
+            }
+        }
+
+        if (bestNext == -1) return currentCost;
+
+        visited[bestNext] = true;
+        path.append(" -> ").append(locations[bestNext]);
+
+        return bestCost + divideAndConquerHelper(bestNext, visited,
+                currentCost + bestCost, dist, n, path);
+    }
+
+        private static boolean allVisited(boolean[] visited) {
+        for (boolean v : visited) {
+            if (!v) return false;
+        }
+        return true;
+    }
+
+    
+    public static String insertionSort(int[] arr) {
+        if (arr == null || arr.length == 0) return "Error: Empty array";
+
+        for (int i = 1; i < arr.length; i++) {
+            int key = arr[i];
+            int j = i - 1;
+
+            while (j >= 0 && arr[j] > key) {
+                arr[j + 1] = arr[j];
+                j--;
+            }
+            arr[j + 1] = key;
+        }
+        return Arrays.toString(arr);
+    }
+
+    
+    public static String binarySearch(int[] arr, int target) {
+        if (arr == null || arr.length == 0) return "Error: Empty array";
+
+        int low = 0, high = arr.length - 1;
+
+        while (low <= high) {
+            int mid = low + (high - low) / 2;  
+
+            if (arr[mid] == target) {
+                return String.valueOf(mid);
+            } else if (arr[mid] < target) {
+                low = mid + 1;
+            } else {
+                high = mid - 1;
+            }
+        }
+        return "-1";  
+    }
+
+        static class MinHeap {
+        private final PriorityQueue<Integer> heap = new PriorityQueue<>();
+
+        
+        public void insert(int value) {
+            heap.offer(value);
+        }
+
+        
+        public int extractMin() {
+            if (heap.isEmpty()) {
+                throw new NoSuchElementException("Heap is empty");
+            }
+            return heap.poll();
+        }
+
+        public int peekMin() {
+            if (heap.isEmpty()) {
+                throw new NoSuchElementException("Heap is empty");
+            }
+            return heap.peek();
+        }
+
+        public boolean isEmpty() {
+            return heap.isEmpty();
+        }
+
+        public int size() {
+            return heap.size();
+        }
+    }
+
+    
+    static class SplayTree {
+
+        private static class Node {
+            int key;
+            Node left, right;
+
+            Node(int key) {
+                this.key = key;
+            }
+        }
+
+        private Node root = null;
+
+
+        private Node rotateRight(Node y) {
+            Node x = y.left;
+            y.left = x.right;
+            x.right = y;
+            return x;
+        }
+
+        private Node rotateLeft(Node x) {
+            Node y = x.right;
+            x.right = y.left;
+            y.left = x;
+            return y;
+        }
+
+        
+        private Node splay(Node root, int key) {
+            if (root == null || root.key == key) return root;
+
+            if (key < root.key) {
+                if (root.left == null) return root;
+
+                if (key < root.left.key) {
+                    root.left.left = splay(root.left.left, key);
+                    root = rotateRight(root);
+                }
+
+                else if (key > root.left.key) {
+                    root.left.right = splay(root.left.right, key);
+                    if (root.left.right != null) root.left = rotateLeft(root.left);
+                }
+                return (root.left == null) ? root : rotateRight(root);
+
+            } else {
+                if (root.right == null) return root;
+
+                if (key < root.right.key) {
+                    root.right.left = splay(root.right.left, key);
+                    if (root.right.left != null) root.right = rotateRight(root.right);
+                }
+
+                else if (key > root.right.key) {
+                    root.right.right = splay(root.right.right, key);
+                    root = rotateLeft(root);
+                }
+                return (root.right == null) ? root : rotateLeft(root);
+            }
+        }
+
+        public void insert(int key) {
+            if (root == null) {
+                root = new Node(key);
+                return;
+            }
+
+            root = splay(root, key);
+
+            if (root.key == key) return;
+
+            Node newNode = new Node(key);
+            if (key < root.key) {
+                newNode.right = root;
+                newNode.left  = root.left;
+                root.left     = null;
+            } else {
+                newNode.left  = root;
+                newNode.right = root.right;
+                root.right    = null;
+            }
+            root = newNode;
+        }
+
+        
+        public boolean search(int key) {
+            root = splay(root, key);
+            return root != null && root.key == key;
+        }
+
+        
+        public List<Integer> inOrder() {
+            List<Integer> result = new ArrayList<>();
+            inOrderHelper(root, result);
+            return result;
+        }
+
+        private void inOrderHelper(Node node, List<Integer> result) {
+            if (node == null) return;
+            inOrderHelper(node.left, result);
+            result.add(node.key);
+            inOrderHelper(node.right, result);
+        }
+    }
+
+    
+    public static void main(String[] args) {
+
+        System.out.println("=== UPTM Marketing Campaign Optimization Problem (MCOP) ===");
+        System.out.println();
+
+        // ---- TSP Algorithms ----
+        System.out.println("--- TSP Route Algorithms ---");
+        System.out.println(greedyMCOP(costMatrix));
+        System.out.println(dynamicProgrammingMCOP(costMatrix));
+        System.out.println(backtrackingMCOP(costMatrix));
+        System.out.println(divideAndConquerMCOP(costMatrix));
+        System.out.println();
+
+        // ---- Sorting and Searching ----
+        System.out.println("--- Sorting & Searching ---");
+        int[] arr = {8, 3, 5, 1, 9, 2};
+        System.out.println("Original Array: " + Arrays.toString(arr));
+        insertionSort(arr);
+        System.out.println("Sorted Array:   " + Arrays.toString(arr));
+        System.out.println("Binary Search (target=5, found at index): " + binarySearch(arr, 5));
+        System.out.println("Binary Search (target=7, not present):    " + binarySearch(arr, 7));
+        System.out.println();
+
+        // ---- Min-Heap ----
+        System.out.println("--- Min-Heap ---");
+        MinHeap heap = new MinHeap();
+        heap.insert(10);
+        heap.insert(3);
+        heap.insert(15);
+        heap.insert(7);
+        System.out.println("Inserted: 10, 3, 15, 7");
+        System.out.println("Min-Heap Extract Min: " + heap.extractMin());
+        System.out.println("Min-Heap Extract Min: " + heap.extractMin());
+        System.out.println();
+
+        // ---- Splay Tree ----
+        System.out.println("--- Splay Tree ---");
+        SplayTree tree = new SplayTree();
+        tree.insert(20);
+        tree.insert(10);
+        tree.insert(30);
+        tree.insert(5);
+        tree.insert(15);
+        System.out.println("Inserted: 20, 10, 30, 5, 15");
+        System.out.println("Splay Tree Search (10 found): " + tree.search(10));
+        System.out.println("Splay Tree Search (99 found): " + tree.search(99));
+        System.out.println("In-Order Traversal: " + tree.inOrder());
+    }
+}
+
+
+
